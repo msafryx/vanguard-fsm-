@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+**/.git/
+**/.DS_Store
+**/*.user
+**/*.suo
+**/*.cache
+**/node_modules/

@@ -1,0 +1,184 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks: [vanguard]
+
+  mssql-auth:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "14331:1433"
+    networks: [vanguard]
+
+  mssql-user:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "14332:1433"
+    networks: [vanguard]
+
+  mssql-maintenance:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "14333:1433"
+    networks: [vanguard]
+
+  mssql-facility:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "14334:1433"
+    networks: [vanguard]
+
+  mssql-booking:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "14335:1433"
+    networks: [vanguard]
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__AuthDb: Server=mssql-auth;Database=VanguardAuthDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: VanguardFSM
+      Jwt__Audience: VanguardFSM
+    depends_on:
+      - mssql-auth
+    networks: [vanguard]
+
+  user-service:
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__UserDb: Server=mssql-user;Database=VanguardUserDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: VanguardFSM
+      Jwt__Audience: VanguardFSM
+    depends_on:
+      - mssql-user
+    networks: [vanguard]
+
+  maintenance-service:
+    build:
+      context: .
+      dockerfile: services/maintenance-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__MaintenanceDb: Server=mssql-maintenance;Database=VanguardMaintenanceDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+      ConnectionStrings__Redis: redis:6379
+      Services__UserServiceBaseUrl: http://user-service:8080/
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: VanguardFSM
+      Jwt__Audience: VanguardFSM
+    depends_on:
+      - mssql-maintenance
+      - redis
+      - user-service
+    networks: [vanguard]
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Redis: redis:6379
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: VanguardFSM
+      Jwt__Audience: VanguardFSM
+    depends_on:
+      - redis
+    networks: [vanguard]
+
+  facility-service:
+    build:
+      context: .
+      dockerfile: services/facility-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__FacilityDb: Server=mssql-facility;Database=VanguardFacilityDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: VanguardFSM
+      Jwt__Audience: VanguardFSM
+    depends_on:
+      - mssql-facility
+    networks: [vanguard]
+
+  booking-service:
+    build:
+      context: .
+      dockerfile: services/booking-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__BookingDb: Server=mssql-booking;Database=VanguardBookingDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+      ConnectionStrings__Redis: redis:6379
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: VanguardFSM
+      Jwt__Audience: VanguardFSM
+    depends_on:
+      - mssql-booking
+      - redis
+    networks: [vanguard]
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: VanguardFSM
+      Jwt__Audience: VanguardFSM
+    depends_on:
+      - auth-service
+      - user-service
+      - maintenance-service
+      - notification-service
+      - facility-service
+      - booking-service
+    ports:
+      - "8080:8080"
+    networks: [vanguard]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Gateway__BaseUrl: http://gateway:8080/
+    volumes:
+      - web-dpkeys:/var/dpkeys
+    depends_on:
+      - gateway
+    ports:
+      - "8081:8080"
+    networks: [vanguard]
+
+networks:
+  vanguard:
+    driver: bridge
+
+volumes:
+  web-dpkeys:
+
